@@ -1,11 +1,15 @@
 import mongoose from 'mongoose';
 import type { Transaction, TransactionType, Category } from '@/lib/lebalance/types';
 
-const TransactionSchema = new mongoose.Schema<Transaction>({
+const TransactionSchema = new mongoose.Schema<Transaction & { deviceId: string }>({
   id: {
     type: String,
     required: true,
     unique: true,
+  },
+  deviceId: {
+    type: String,
+    required: true,
   },
   type: {
     type: String,
@@ -51,7 +55,7 @@ const TransactionSchema = new mongoose.Schema<Transaction>({
 });
 
 // Index for better query performance
-TransactionSchema.index({ timestamp: -1 });
+TransactionSchema.index({ deviceId: 1, timestamp: -1 });
 TransactionSchema.index({ type: 1 });
 TransactionSchema.index({ category: 1 });
 

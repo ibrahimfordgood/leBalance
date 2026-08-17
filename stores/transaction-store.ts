@@ -27,11 +27,28 @@ function generateId(): string {
   return `${Date.now()}-${Math.random().toString(36).slice(2, 11)}`;
 }
 
+// Generate a persistent ID for this device/install, used to scope cloud backups.
+// Stored in the persisted zustand state so it survives across sessions.
+function generateDeviceId(): string {
+  return typeof crypto !== 'undefined' && 'randomUUID' in crypto
+    ? crypto.randomUUID()
+    : generateId();
+}
+
+export type SyncStatus = 'idle' | 'offline' | 'syncing' | 'synced' | 'error';
+
 interface TransactionState {
   // Data
   transactions: Transaction[];
   settings: UserSettings;
-  
+
+  // Sync
+  deviceId: string;
+  pendingDeletes: string[];
+  lastSyncedAt: number | null;
+  syncStatus: SyncStatus;
+  syncError: string | null;
+
   // Actions
   addTransaction: (
     type: TransactionType,
@@ -43,12 +60,13 @@ interface TransactionState {
   updateTransaction: (id: string, updates: Partial<Omit<Transaction, 'id' | 'createdAt'>>) => void;
   deleteTransaction: (id: string) => void;
   clearAllTransactions: () => void;
-  
+  syncNow: () => Promise<void>;
+
   // Settings
   setInitialBalance: (balance: number) => void;
   completeOnboarding: () => void;
   resetApp: () => void;
-  
+
   // Computed (these are functions, not stored values)
   getRunningBalance: () => number;
   getFilteredTransactions: (filters: TransactionFilters) => Transaction[];
@@ -73,7 +91,12 @@ export const useTransactionStore = create<TransactionState>()(
       // Initial state
       transactions: [],
       settings: DEFAULT_SETTINGS,
-      
+      deviceId: '',
+      pendingDeletes: [],
+      lastSyncedAt: null,
+      syncStatus: 'idle',
+      syncError: null,
+
       // Add new transaction
       addTransaction: (type, amount, category, note, timestamp) => {
         const now = Date.now();
@@ -86,14 +109,15 @@ export const useTransactionStore = create<TransactionState>()(
           timestamp: timestamp || now,
           createdAt: now,
         };
-        
+
         set((state) => ({
           transactions: [newTransaction, ...state.transactions].sort(
             (a, b) => b.timestamp - a.timestamp
           ),
         }));
+        void get().syncNow();
       },
-      
+
       // Update existing transaction
       updateTransaction: (id, updates) => {
         set((state) => ({
@@ -101,42 +125,122 @@ export const useTransactionStore = create<TransactionState>()(
             .map((t) => (t.id === id ? { ...t, ...updates } : t))
             .sort((a, b) => b.timestamp - a.timestamp),
         }));
+        void get().syncNow();
       },
-      
+
       // Delete transaction
       deleteTransaction: (id) => {
         set((state) => ({
           transactions: state.transactions.filter((t) => t.id !== id),
+          pendingDeletes: [...state.pendingDeletes, id],
         }));
+        void get().syncNow();
       },
-      
+
       // Clear all transactions (keep settings)
       clearAllTransactions: () => {
-        set({ transactions: [] });
+        set((state) => ({
+          transactions: [],
+          pendingDeletes: [...state.pendingDeletes, ...state.transactions.map((t) => t.id)],
+        }));
+        void get().syncNow();
       },
-      
+
+      // Push local state to the cloud and pull back anything missing locally.
+      // No-ops quietly when offline or on failure — the next mutation or
+      // reconnect will retry since nothing is marked synced until it succeeds.
+      syncNow: async () => {
+        if (typeof window === 'undefined' || !navigator.onLine) {
+          set({ syncStatus: 'offline' });
+          return;
+        }
+
+        const state = get();
+        const deviceId = state.deviceId || generateDeviceId();
+        if (state.deviceId !== deviceId) set({ deviceId });
+
+        set({ syncStatus: 'syncing', syncError: null });
+
+        try {
+          const res = await fetch('/api/sync', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              deviceId,
+              transactions: state.transactions,
+              deletedIds: state.pendingDeletes,
+              settings: state.settings,
+            }),
+          });
+
+          if (!res.ok) throw new Error(`Sync failed: ${res.status}`);
+
+          const data: {
+            transactions: Transaction[];
+            settings: (UserSettings & { deviceId: string }) | null;
+          } = await res.json();
+
+          const current = get();
+          const localIds = new Set(current.transactions.map((t) => t.id));
+          const merged = [
+            ...current.transactions,
+            ...data.transactions.filter((t) => !localIds.has(t.id)),
+          ].sort((a, b) => b.timestamp - a.timestamp);
+
+          // Restore case: local store is empty/fresh but the cloud has history
+          // (e.g. reinstalled app) — adopt the remote settings too.
+          const isFreshLocal =
+            current.transactions.length === 0 && !current.settings.onboardingCompleted;
+          const settings =
+            isFreshLocal && data.settings
+              ? {
+                  initialBalance: data.settings.initialBalance,
+                  onboardingCompleted: data.settings.onboardingCompleted,
+                  createdAt: data.settings.createdAt,
+                }
+              : current.settings;
+
+          set({
+            transactions: merged,
+            settings,
+            pendingDeletes: [],
+            lastSyncedAt: Date.now(),
+            syncStatus: 'synced',
+          });
+        } catch (error) {
+          set({
+            syncStatus: 'error',
+            syncError: error instanceof Error ? error.message : 'Sync failed',
+          });
+        }
+      },
+
       // Set initial balance
       setInitialBalance: (balance) => {
         set((state) => ({
           settings: { ...state.settings, initialBalance: balance },
         }));
+        void get().syncNow();
       },
-      
+
       // Complete onboarding
       completeOnboarding: () => {
         set((state) => ({
           settings: { ...state.settings, onboardingCompleted: true },
         }));
+        void get().syncNow();
       },
-      
+
       // Reset entire app
       resetApp: () => {
-        set({
+        set((state) => ({
           transactions: [],
           settings: { ...DEFAULT_SETTINGS, createdAt: Date.now() },
-        });
+          pendingDeletes: [...state.pendingDeletes, ...state.transactions.map((t) => t.id)],
+        }));
+        void get().syncNow();
       },
-      
+
       // Get current running balance
       getRunningBalance: () => {
         const { transactions, settings } = get();
@@ -348,6 +452,9 @@ export const useTransactionStore = create<TransactionState>()(
       partialize: (state) => ({
         transactions: state.transactions,
         settings: state.settings,
+        deviceId: state.deviceId,
+        pendingDeletes: state.pendingDeletes,
+        lastSyncedAt: state.lastSyncedAt,
       }),
     }
   )

@@ -18,8 +18,9 @@ import {
   AlertDialogTitle,
   AlertDialogTrigger,
 } from '@/components/ui/alert-dialog';
-import { Wallet, Trash2, Download, Upload, Info } from 'lucide-react';
+import { Wallet, Trash2, Download, Upload, Info, Cloud, CloudOff, RefreshCw, CloudAlert } from 'lucide-react';
 import { cn } from '@/lib/utils';
+import { formatDistanceToNow } from 'date-fns';
 
 export default function SettingsPage() {
   const settings = useTransactionStore((s) => s.settings);
@@ -27,6 +28,11 @@ export default function SettingsPage() {
   const setInitialBalance = useTransactionStore((s) => s.setInitialBalance);
   const clearAllTransactions = useTransactionStore((s) => s.clearAllTransactions);
   const resetApp = useTransactionStore((s) => s.resetApp);
+  const syncStatus = useTransactionStore((s) => s.syncStatus);
+  const syncError = useTransactionStore((s) => s.syncError);
+  const lastSyncedAt = useTransactionStore((s) => s.lastSyncedAt);
+  const pendingDeletes = useTransactionStore((s) => s.pendingDeletes);
+  const syncNow = useTransactionStore((s) => s.syncNow);
 
   const [editingBalance, setEditingBalance] = React.useState(false);
   const [balanceInput, setBalanceInput] = React.useState('');
@@ -136,6 +142,57 @@ export default function SettingsPage() {
         </CardContent>
       </Card>
 
+      {/* Cloud Backup */}
+      <Card>
+        <CardHeader>
+          <CardTitle className="text-base flex items-center gap-2">
+            {syncStatus === 'offline' ? (
+              <CloudOff className="h-5 w-5 text-muted-foreground" />
+            ) : syncStatus === 'error' ? (
+              <CloudAlert className="h-5 w-5 text-destructive" />
+            ) : (
+              <Cloud className="h-5 w-5" />
+            )}
+            Cloud Backup
+          </CardTitle>
+          <CardDescription>
+            Works fully offline. Syncs automatically once you're back online.
+          </CardDescription>
+        </CardHeader>
+        <CardContent className="space-y-3">
+          <div className="flex items-center justify-between">
+            <div>
+              <p className="text-sm font-medium">
+                {syncStatus === 'syncing' && 'Syncing…'}
+                {syncStatus === 'synced' && 'Synced'}
+                {syncStatus === 'offline' && "You're offline"}
+                {syncStatus === 'error' && 'Sync failed'}
+                {syncStatus === 'idle' && 'Not synced yet'}
+              </p>
+              <p className="text-xs text-muted-foreground">
+                {syncStatus === 'error' && syncError
+                  ? syncError
+                  : lastSyncedAt
+                    ? `Last synced ${formatDistanceToNow(lastSyncedAt, { addSuffix: true })}`
+                    : pendingDeletes.length > 0
+                      ? `${pendingDeletes.length} change${pendingDeletes.length === 1 ? '' : 's'} waiting to sync`
+                      : 'Will sync when you have a connection'}
+              </p>
+            </div>
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => syncNow()}
+              disabled={syncStatus === 'syncing'}
+            >
+              <RefreshCw
+                className={cn('h-4 w-4', syncStatus === 'syncing' && 'animate-spin')}
+              />
+            </Button>
+          </div>
+        </CardContent>
+      </Card>
+
       {/* Data Management */}
       <Card>
         <CardHeader>
@@ -160,8 +217,8 @@ export default function SettingsPage() {
           <div className="flex items-start gap-2 p-3 rounded-lg bg-muted/50">
             <Info className="h-4 w-4 text-muted-foreground shrink-0 mt-0.5" />
             <p className="text-xs text-muted-foreground">
-              Your data is stored locally on this device. Export regularly to
-              keep a backup.
+              Your data lives on this device and backs up to the cloud
+              automatically when online. Export regularly for an extra copy.
             </p>
           </div>
         </CardContent>

@@ -4,6 +4,7 @@ import { Analytics } from '@vercel/analytics/next';
 import { ThemeProvider } from '@/components/theme-provider';
 import { ServiceWorkerRegister } from '@/components/lebalance/sw-register';
 import { InstallPrompt } from '@/components/lebalance/install-prompt';
+import { SyncManager } from '@/components/lebalance/sync-manager';
 import './globals.css';
 
 const geistSans = Geist({
@@ -69,6 +70,7 @@ export default function RootLayout({
           <InstallPrompt />
         </ThemeProvider>
         <ServiceWorkerRegister />
+        <SyncManager />
         {process.env.NODE_ENV === 'production' && <Analytics />}
       </body>
     </html>
