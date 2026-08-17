@@ -42,8 +42,7 @@ const TransactionSchema = new mongoose.Schema<Transaction>({
 }, {
   timestamps: true,
   toJSON: {
-    transform: function(doc, ret) {
-      ret.id = ret._id;
+    transform: function(doc, ret: any) {
       delete ret._id;
       delete ret.__v;
       return ret;

@@ -5,13 +5,13 @@ import Transaction from '@/lib/models/Transaction';
 // PUT update transaction
 export async function PUT(
   request: NextRequest,
-  { params }: { params: { id: string } }
+  { params }: { params: Promise<{ id: string }> }
 ) {
   try {
     await connectDB();
-    
+
     const body = await request.json();
-    const { id } = params;
+    const { id } = await params;
 
     const transaction = await Transaction.findOneAndUpdate(
       { id },
@@ -39,12 +39,12 @@ export async function PUT(
 // DELETE transaction
 export async function DELETE(
   request: NextRequest,
-  { params }: { params: { id: string } }
+  { params }: { params: Promise<{ id: string }> }
 ) {
   try {
     await connectDB();
-    
-    const { id } = params;
+
+    const { id } = await params;
 
     const transaction = await Transaction.findOneAndDelete({ id });
 

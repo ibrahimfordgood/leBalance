@@ -131,7 +131,7 @@ export function TransactionFiltersBar({
             </SelectTrigger>
             <SelectContent>
               <SelectItem value="all">All Categories</SelectItem>
-              <SelectItem disabled className="text-xs text-muted-foreground">
+              <SelectItem value="__expenses_divider" disabled className="text-xs text-muted-foreground">
                 -- Expenses --
               </SelectItem>
               {EXPENSE_CATEGORIES.map((cat) => (
@@ -139,7 +139,7 @@ export function TransactionFiltersBar({
                   {cat.label}
                 </SelectItem>
               ))}
-              <SelectItem disabled className="text-xs text-muted-foreground">
+              <SelectItem value="__income_divider" disabled className="text-xs text-muted-foreground">
                 -- Income --
               </SelectItem>
               {INCOME_CATEGORIES.map((cat) => (
