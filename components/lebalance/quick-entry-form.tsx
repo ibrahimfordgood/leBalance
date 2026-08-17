@@ -110,11 +110,11 @@ export function QuickEntryForm({ className }: QuickEntryFormProps) {
       <Dialog open={open} onOpenChange={setOpen}>
         <DialogTrigger asChild>
           <Button
-            size="lg"
-            className="w-full h-14 text-lg font-semibold gap-2 shadow-lg"
+            size="icon"
+            aria-label="Add Transaction"
+            className="h-14 w-14 rounded-full shadow-lg"
           >
-            <Plus className="h-5 w-5" />
-            Add Transaction
+            <Plus className="h-6 w-6" />
           </Button>
         </DialogTrigger>
 

@@ -27,8 +27,8 @@ export default function DashboardPage() {
       {/* Recent Transactions */}
       <RecentTransactions limit={5} />
 
-      {/* Floating Add Button - Fixed at bottom */}
-      <div className="fixed bottom-6 left-4 right-4 md:left-1/2 md:-translate-x-1/2 md:w-full md:max-w-md z-50">
+      {/* Floating Add Button - circular, floats above the bottom nav */}
+      <div className="fixed bottom-[calc(5.5rem+env(safe-area-inset-bottom))] right-4 z-50">
         <QuickEntryForm />
       </div>
     </div>
